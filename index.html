@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEO_TIME.OS v3.0_AUDIO</title>
+<style>
+:root {
+    --bg: #050505;
+    --cyan: #00f3ff;
+    --purple: #bc13fe;
+    --red: #ff2a2a;
+    --glass: rgba(255, 255, 255, 0.03);
+    --border: rgba(255, 255, 255, 0.08);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    background: var(--bg);
+    color: white;
+    font-family: 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    position: relative;
+    padding: 40px 0;
+}
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-thumb {
+    background: linear-gradient(to bottom, var(--cyan), var(--purple));
+    border-radius: 999px;
+}
+
+/* === Glitch 故障效果 === */
+.glitch {
+    position: relative;
+    display: inline-block;
+}
+.glitch::before, .glitch::after {
+    content: attr(data-text);
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+}
+.glitch::before {
+    left: 2px;
+    text-shadow: -2px 0 var(--red);
+    clip: rect(24px, 550px, 90px, 0);
+    animation: glitch-anim-2 3s infinite linear alternate-reverse;
+}
+.glitch::after {
+    left: -2px;
+    text-shadow: -2px 0 var(--cyan);
+    clip: rect(85px, 550px, 140px, 0);
+    animation: glitch-anim 2.5s infinite linear alternate-reverse;
+}
+@keyframes glitch-anim {
+    0% { clip: rect(10px, 9999px, 44px, 0); }
+    20% { clip: rect(80px, 9999px, 90px, 0); }
+    40% { clip: rect(20px, 9999px, 30px, 0); }
+    60% { clip: rect(90px, 9999px, 10px, 0); }
+    80% { clip: rect(40px, 9999px, 60px, 0); }
+    100% { clip: rect(15px, 9999px, 80px, 0); }
+}
+@keyframes glitch-anim-2 {
+    0% { clip: rect(65px, 9999px, 100px, 0); }
+    20% { clip: rect(15px, 9999px, 30px, 0); }
+    40% { clip: rect(50px, 9999px, 10px, 0); }
+    60% { clip: rect(80px, 9999px, 60px, 0); }
+    80% { clip: rect(20px, 9999px, 70px, 0); }
+    100% { clip: rect(40px, 9999px, 90px, 0); }
+}
+
+#boot-screen {
+    position: fixed; inset: 0; background: black; z-index: 9999;
+    display: flex; justify-content: center; align-items: center; flex-direction: column; font-family: monospace;
+}
+.boot-title { color: var(--cyan); font-size: 2rem; letter-spacing: 5px; margin-bottom: 20px; }
+.boot-text { color: #aaa; margin-bottom: 20px; letter-spacing: 3px; }
+.boot-bar { width: 300px; height: 10px; border: 1px solid var(--cyan); overflow: hidden; }
+.boot-progress { height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--purple)); animation: loading 3s forwards; }
+@keyframes loading { to { width: 100%; } }
+
+.bg-gradient { position: fixed; inset: 0; background: radial-gradient(circle at center, #1a0b2e 0%, #050505 70%); z-index: -4; }
+#particles { position: fixed; inset: 0; z-index: -3; }
+.bg-grid {
+    position: fixed; inset: 0;
+    background-image: radial-gradient(circle at 2px 2px, rgba(0, 243, 255, 0.15) 1px, transparent 0);
+    background-size: 40px 40px; z-index: -2;
+}
+body::after {
+    content: ""; position: fixed; inset: 0;
+    background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.02) 1px, transparent 1px, transparent 3px);
+    pointer-events: none;
+}
+#mouse-glow {
+    position: fixed; width: 400px; height: 400px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(0, 243, 255, 0.18) 0%, transparent 65%);
+    pointer-events: none; transform: translate(-50%, -50%); filter: blur(50px); z-index: -1;
+}
+
+.container { width: 100%; max-width: 1300px; padding: 2rem; z-index: 5; perspective: 1200px; }
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3rem; }
+.logo {
+    font-size: 2rem; font-weight: bold; letter-spacing: 5px;
+    background: linear-gradient(90deg, var(--cyan), var(--purple));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.audio-init-banner {
+    padding: 6px 16px; border-radius: 20px; background: rgba(0, 243, 255, 0.1);
+    border: 1px solid var(--cyan); font-family: monospace; font-size: 0.8rem;
+    color: var(--cyan); text-shadow: 0 0 5px var(--cyan); cursor: pointer;
+}
+.weather { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-family: monospace; color: #ddd; }
+
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-bottom: 40px; }
+
+/* === 3D 卡片視差 === */
+.glass-card {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    backdrop-filter: blur(20px);
+    padding: 3rem;
+    min-height: 780px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: transform 0.15s ease-out, box-shadow 0.3s;
+    transform-style: preserve-3d;
+}
+.glass-card:hover { box-shadow: 0 25px 60px rgba(0, 243, 255, 0.15); }
+.card-content { transform: translateZ(40px); width: 100%; display: flex; flex-direction: column; align-items: center; transform-style: preserve-3d; }
+
+.protocol { color: rgba(0, 243, 255, 0.6); font-family: monospace; letter-spacing: 4px; margin-bottom: 2rem; }
+.quote-wrapper { flex: 1; display: flex; align-items: center; justify-content: center; }
+.quote { font-size: 2rem; line-height: 1.8; text-align: center; transition: 0.8s; }
+.fade-out { opacity: 0; transform: translateY(-20px); filter: blur(10px); }
+.fade-in { opacity: 1; transform: translateY(0); filter: blur(0); }
+
+.date-info { text-align: center; margin-bottom: 1.5rem; }
+.date-num { color: rgba(188, 19, 254, 0.8); font-family: monospace; letter-spacing: 4px; margin-bottom: 10px; }
+.date-day {
+    font-size: 2.5rem; font-weight: bold; letter-spacing: 5px;
+    background: linear-gradient(90deg, var(--purple), var(--cyan));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+
+.calendar-controls { display: flex; gap: 10px; margin-bottom: 1.5rem; z-index: 20; }
+.calendar-controls select {
+    background: #1a1a2e; color: #ffffff; border: 1px solid rgba(0, 243, 255, 0.4);
+    padding: 10px 14px; border-radius: 12px; cursor: pointer; appearance: auto;
+}
+.calendar-controls select:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 8px rgba(0, 243, 255, 0.4); }
+
+/* === 日曆翻頁動態外框 === */
+.calendar-container-3d {
+    perspective: 1000px;
+    width: 100%;
+    max-width: 350px;
+    margin-bottom: 1.5rem;
+}
+.calendar-widget { 
+    width: 100%; 
+    display: grid; 
+    grid-template-columns: repeat(7, 1fr); 
+    gap: 8px; 
+    transform-style: preserve-3d;
+    backface-visibility: hidden;
+}
+
+.flip-animation {
+    animation: flipPanel 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+@keyframes flipPanel {
+    0% { transform: rotateX(0deg); opacity: 1; }
+    45% { transform: rotateX(90deg); opacity: 0.3; filter: brightness(2); }
+    100% { transform: rotateX(0deg); opacity: 1; }
+}
+
+.week-header { text-align: center; color: var(--cyan); font-weight: bold; font-size: 0.9rem; padding-bottom: 5px; }
+#calendar-days { display: contents; }
+.calendar-day {
+    aspect-ratio: 1; display: flex; justify-content: center; align-items: center;
+    border-radius: 12px; cursor: pointer; background: rgba(255, 255, 255, 0.03);
+    transition: 0.25s; position: relative; font-size: 0.9rem;
+    transform-style: preserve-3d;
+}
+.calendar-day:hover { transform: translateY(-4px) translateZ(15px); box-shadow: 0 0 15px rgba(0, 243, 255, 0.5); }
+.calendar-day.active { background: linear-gradient(135deg, var(--cyan), var(--purple)); color: black; font-weight: bold; }
+.calendar-day.today { border: 1px solid var(--cyan); box-shadow: inset 0 0 10px rgba(0,243,255,0.3); }
+
+.calendar-day.holiday { color: #ff5e5e; font-weight: bold; }
+.calendar-day.holiday::after {
+    content: ''; position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
+    width: 4px; height: 4px; border-radius: 50%; background-color: #ff5e5e; box-shadow: 0 0 5px #ff5e5e;
+}
+.calendar-day[data-holiday]:hover::before {
+    content: attr(data-holiday); position: absolute; bottom: 115%; left: 50%;
+    transform: translateX(-50%) translateZ(20px); background: rgba(5, 5, 5, 0.95); border: 1px solid var(--red);
+    color: white; padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; white-space: nowrap;
+    z-index: 100; box-shadow: 0 5px 15px rgba(0,0,0,0.5); pointer-events: none;
+}
+
+/* === 動態時鐘強化 === */
+.clock {
+    position: relative; width: 280px; height: 280px; border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6); border: 2px solid rgba(0, 243, 255, 0.2);
+    box-shadow: inset 0 0 30px rgba(0, 243, 255, 0.1), 0 0 50px rgba(0, 243, 255, 0.15);
+    display: flex; justify-content: center; align-items: center; margin-bottom: 1.5rem;
+    transform-style: preserve-3d;
+}
+.clock::before {
+    content: ""; position: absolute; width: 310px; height: 310px; border-radius: 50%;
+    border: 1px dashed rgba(188, 19, 254, 0.4); animation: spin 30s linear infinite reverse;
+}
+.clock::after {
+    content: ""; position: absolute; width: 50%; height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(0, 243, 255, 0.7));
+    transform-origin: left center; animation: radar 4s linear infinite; filter: blur(1px);
+}
+.clock-ring {
+    position: absolute; inset: 10px; border-radius: 50%;
+    border-top: 3px solid var(--cyan); border-right: 3px solid transparent;
+    animation: spin 3s linear infinite; opacity: 0.3;
+}
+.center-dot { position: absolute; width: 14px; height: 14px; background: var(--cyan); border-radius: 50%; z-index: 10; box-shadow: 0 0 20px var(--cyan); }
+.hand { position: absolute; bottom: 50%; left: 50%; transform-origin: bottom; border-radius: 20px; z-index: 5; }
+.hour { width: 6px; height: 75px; background: linear-gradient(to top, var(--purple), #fff); box-shadow: 0 0 10px var(--purple); }
+.minute { width: 4px; height: 105px; background: linear-gradient(to top, var(--cyan), #fff); box-shadow: 0 0 10px var(--cyan); }
+.second { width: 2px; height: 125px; background: var(--red); box-shadow: 0 0 10px var(--red); z-index: 6; }
+
+.clock-number { position: absolute; font-weight: bold; color: rgba(255, 255, 255, 0.4); font-size: 1rem; font-family: monospace; text-align: center; transition: 0.3s; transform-style: preserve-3d; }
+.clock-number.current-hour { color: var(--cyan); text-shadow: 0 0 8px var(--cyan); font-size: 1.15rem; }
+
+.digital { font-family: monospace; letter-spacing: 4px; color: #bbb; font-size: 1.2rem; background: rgba(0,0,0,0.5); padding: 5px 15px; border-radius: 8px; border: 1px solid var(--border); }
+
+/* === 新增：底部 Synthwave 音樂播放器面板 === */
+.music-player-panel {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    backdrop-filter: blur(20px);
+    width: 100%;
+    padding: 1.5rem 3rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 15px 40px rgba(188, 19, 254, 0.05);
+    transition: 0.3s;
+}
+.music-player-panel:hover {
+    box-shadow: 0 15px 40px rgba(188, 19, 254, 0.15);
+    border-color: rgba(188, 19, 254, 0.3);
+}
+.player-info { display: flex; flex-direction: column; gap: 4px; }
+.status-label { font-family: monospace; font-size: 0.8rem; color: var(--purple); letter-spacing: 3px; font-weight: bold; }
+.track-name { font-size: 1.3rem; font-family: monospace; letter-spacing: 2px; color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.3); }
+
+.player-controls { display: flex; align-items: center; gap: 15px; z-index: 10; }
+.player-btn {
+    background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border);
+    color: #fff; width: 45px; height: 45px; border-radius: 50%;
+    cursor: pointer; display: flex; justify-content: center; align-items: center;
+    font-size: 0.9rem; transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.player-btn:hover {
+    background: rgba(0, 243, 255, 0.1); border-color: var(--cyan);
+    color: var(--cyan); box-shadow: 0 0 15px rgba(0, 243, 255, 0.4);
+    transform: scale(1.05);
+}
+.play-pause-btn {
+    width: 55px; height: 55px; font-weight: bold; font-family: monospace;
+    background: rgba(188, 19, 254, 0.1); border-color: rgba(188, 19, 254, 0.4);
+    color: #eebbff;
+}
+.play-pause-btn:hover {
+    background: rgba(188, 19, 254, 0.2); border-color: var(--purple);
+    color: #fff; box-shadow: 0 0 20px rgba(188, 19, 254, 0.5);
+}
+
+/* 視覺化音樂動態頻譜模擬 */
+.spectrum-analyzer { display: flex; align-items: flex-end; gap: 4px; height: 40px; }
+.spectrum-bar { width: 3px; height: 5px; background: var(--purple); border-radius: 2px; transition: height 0.1s ease; }
+.spectrum-analyzer.playing .spectrum-bar {
+    animation: bounce 0.6s ease-in-out infinite alternate;
+}
+/* 讓每一根頻譜柱有不同的動畫延遲 */
+.spectrum-bar:nth-child(1) { animation-delay: 0.1s; background: var(--purple); }
+.spectrum-bar:nth-child(2) { animation-delay: 0.4s; background: #d03afe; }
+.spectrum-bar:nth-child(3) { animation-delay: 0.2s; background: #6b3afe; }
+.spectrum-bar:nth-child(4) { animation-delay: 0.6s; background: var(--cyan); }
+.spectrum-bar:nth-child(5) { animation-delay: 0.3s; background: var(--cyan); }
+
+@keyframes bounce { 
+    0% { height: 5px; } 
+    100% { height: 35px; } 
+}
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+@media(max-width: 900px) {
+    .grid { grid-template-columns: 1fr; }
+    .glass-card { min-height: auto; }
+    .music-player-panel { flex-direction: column; gap: 20px; text-align: center; }
+}
+</style>
+</head>
+<body>
+
+<div id="boot-screen">
+  <div class="boot-title glitch" data-text="NEO_TIME.OS">NEO_TIME.OS</div>
+  <div class="boot-text">INITIALIZING AUDIO MODULES...</div>
+  <div class="boot-bar"><div class="boot-progress"></div></div>
+</div>
+
+<div class="bg-gradient"></div>
+<canvas id="particles"></canvas>
+<div class="bg-grid"></div>
+<div id="mouse-glow"></div>
+
+<div class="container">
+  <header>
+    <div class="logo glitch" data-text="NΞO_TIME.OS">NΞO_TIME.OS</div>
+    <div class="audio-init-banner" id="audio-status" onclick="SynthAudio.init()">🔊 AUDIO DRIVER: READY</div>
+    <div class="weather">
+      <div>TAIPEI</div>
+      <div>28°C</div>
+      <div>RAINING</div>
+      <div style="color:var(--cyan)">AQI 42</div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="glass-card" id="card-left">
+      <div class="card-content">
+          <div class="protocol">DAILY PROTOCOL</div>
+          <div class="quote-wrapper">
+            <div class="quote fade-in" id="quote">載入中...</div>
+          </div>
+      </div>
+    </div>
+
+    <div class="glass-card" id="card-right">
+      <div class="card-content">
+          <div class="date-info">
+            <div class="date-num" id="date-num"></div>
+            <div class="date-day" id="date-day"></div>
+          </div>
+
+          <div class="calendar-controls">
+            <select id="year-select"></select>
+            <select id="month-select"></select>
+          </div>
+
+          <div class="calendar-container-3d">
+              <div class="calendar-widget" id="calendar-board">
+                <div class="week-header">日</div>
+                <div class="week-header">一</div>
+                <div class="week-header">二</div>
+                <div class="week-header">三</div>
+                <div class="week-header">四</div>
+                <div class="week-header">五</div>
+                <div class="week-header">六</div>
+                <div id="calendar-days"></div>
+              </div>
+          </div>
+
+          <div class="clock" id="clock-face">
+            <div class="clock-ring"></div>
+            <div class="center-dot"></div>
+            <div class="hand hour" id="hour"></div>
+            <div class="hand minute" id="minute"></div>
+            <div class="hand second" id="second"></div>
+          </div>
+
+          <div class="digital" id="digital"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="music-player-panel">
+      <div class="player-info">
+          <div class="status-label" id="play-status">// STANDBY</div>
+          <div class="track-name glitch" data-text="SYNTHWAVE_01.mp3" id="track-display">SYNTHWAVE_01.mp3</div>
+      </div>
+      <div class="player-controls">
+          <button class="player-btn" id="p-prev">◀◀</button>
+          <button class="player-btn play-pause-btn" id="p-play">PLAY</button>
+          <button class="player-btn" id="p-next">▶▶</button>
+      </div>
+      <div class="spectrum-analyzer" id="spectrum">
+          <div class="spectrum-bar"></div>
+          <div class="spectrum-bar"></div>
+          <div class="spectrum-bar"></div>
+          <div class="spectrum-bar"></div>
+          <div class="spectrum-bar"></div>
+      </div>
+  </footer>
+</div>
+
+<audio id="bg-music" loop src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"></audio>
+
+<script>
+// --- 核心 Web Audio API 晶片合成音效引擎 ---
+const SynthAudio = {
+    ctx: null,
+    init() {
+        if (!this.ctx) {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            document.getElementById("audio-status").textContent = "⚙️ AUDIO DRIVER: ONLINE";
+            document.getElementById("audio-status").style.borderColor = "var(--purple)";
+            document.getElementById("audio-status").style.color = "var(--purple)";
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+    },
+    // Hover: 高頻微弱的科幻電流聲
+    playHover() {
+        this.init(); if(!this.ctx) return;
+        let osc = this.ctx.createOscillator();
+        let gain = this.ctx.createGain();
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(1500, this.ctx.currentTime);
+        osc.frequency.linearRampToValueAtTime(800, this.ctx.currentTime + 0.04);
+        
+        gain.gain.setValueAtTime(0.015, this.ctx.currentTime); // 聲音調小，保持高級質感
+        gain.gain.linearRampToValueAtTime(0.001, this.ctx.currentTime + 0.04);
+        
+        osc.start(); osc.stop(this.ctx.currentTime + 0.04);
+    },
+    // Click: 清脆的系統點擊回饋聲
+    playClick() {
+        this.init(); if(!this.ctx) return;
+        let osc = this.ctx.createOscillator();
+        let gain = this.ctx.createGain();
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(110, this.ctx.currentTime + 0.08);
+        
+        gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.08);
+        
+        osc.start(); osc.stop(this.ctx.currentTime + 0.08);
+    },
+    // Hologram: 佳句更新時的全息投影掃描聲 (低音向上掃頻)
+    playHologram() {
+        this.init(); if(!this.ctx) return;
+        let osc = this.ctx.createOscillator();
+        let filter = this.ctx.createBiquadFilter();
+        let gain = this.ctx.createGain();
+        
+        osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+        
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(80, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(440, this.ctx.currentTime + 0.4);
+        
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(200, this.ctx.currentTime);
+        filter.frequency.exponentialRampToValueAtTime(1500, this.ctx.currentTime + 0.4);
+        
+        gain.gain.setValueAtTime(0.12, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.4);
+        
+        osc.start(); osc.stop(this.ctx.currentTime + 0.4);
+    },
+    // Date Tick: 日曆翻頁的賽博機械滴答聲 + Transition 混合音
+    playDateTransition() {
+        this.init(); if(!this.ctx) return;
+        // 機械滴答 (短促)
+        let osc1 = this.ctx.createOscillator();
+        let gain1 = this.ctx.createGain();
+        osc1.connect(gain1); gain1.connect(this.ctx.destination);
+        osc1.type = 'square'; osc1.frequency.setValueAtTime(2000, this.ctx.currentTime);
+        gain1.gain.setValueAtTime(0.03, this.ctx.currentTime);
+        gain1.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.02);
+        osc1.start(); osc1.stop(this.ctx.currentTime + 0.02);
+
+        // Sci-Fi 轉場環境滑音
+        let osc2 = this.ctx.createOscillator();
+        let gain2 = this.ctx.createGain();
+        osc2.connect(gain2); gain2.connect(this.ctx.destination);
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(300, this.ctx.currentTime);
+        osc2.frequency.linearRampToValueAtTime(600, this.ctx.currentTime + 0.2);
+        gain2.gain.setValueAtTime(0.05, this.ctx.currentTime);
+        gain2.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.2);
+        osc2.start(); osc2.stop(this.ctx.currentTime + 0.2);
+    }
+};
+
+// --- 開機畫面 ---
+setTimeout(() => { document.getElementById("boot-screen").style.display = "none"; }, 3200);
+
+// --- 背景滑鼠發光 ---
+const glow = document.getElementById("mouse-glow");
+document.addEventListener("mousemove", e => { 
+    glow.style.left = e.clientX + "px"; 
+    glow.style.top = e.clientY + "px"; 
+});
+
+// --- 3D 卡片視差互動 ＆ 音效連結 ---
+document.querySelectorAll('.glass-card, .music-player-panel').forEach(card => {
+    card.addEventListener('mouseenter', () => SynthAudio.playHover()); // 進入卡片觸發微電流聲
+    card.addEventListener('mousemove', e => {
+        if(card.classList.contains('music-player-panel')) return; // 播放器不做3D視差
+        const rect = card.getBoundingClientRect();
+        const x = e.clientX - rect.left; 
+        const y = e.clientY - rect.top;
+        const centerX = rect.width / 2;
+        const centerY = rect.height / 2;
+        const rotateX = ((y - centerY) / centerY) * -12;
+        const rotateY = ((x - centerX) / centerX) * 12;
+        card.style.transform = `perspective(1200px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.02, 1.02, 1.02)`;
+    });
+    card.addEventListener('mouseleave', () => {
+        card.style.transform = `perspective(1200px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)`;
+    });
+});
+
+// --- 粒子背景 ---
+const canvas = document.getElementById("particles");
+const ctx = canvas.getContext("2d");
+function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+const particles = [];
+for(let i=0; i<80; i++){
+  particles.push({ 
+      x: Math.random() * canvas.width, 
+      y: Math.random() * canvas.height, 
+      r: Math.random() * 2, 
+      dx: (Math.random() - 0.5) * 0.4, 
+      dy: (Math.random() - 0.5) * 0.4 
+  });
+}
+function animateParticles(){
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "rgba(0,243,255,0.5)";
+  particles.forEach(p => {
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill();
+    p.x += p.dx; p.y += p.dy;
+    if(p.x < 0 || p.x > canvas.width) p.dx *= -1;
+    if(p.y < 0 || p.y > canvas.height) p.dy *= -1;
+  });
+  requestAnimationFrame(animateParticles);
+}
+animateParticles();
+
+// --- 動態生成 1 到 12 點鐘面數字 ---
+const clockFace = document.getElementById("clock-face");
+const clockRadius = 112;
+for (let i = 1; i <= 12; i++) {
+    const numDiv = document.createElement("div");
+    numDiv.className = `clock-number hour-${i}`;
+    numDiv.textContent = i;
+    const angle = i * 30;
+    numDiv.style.left = "50%"; numDiv.style.top = "50%";
+    numDiv.style.transform = `translate(-50%, -50%) rotate(${angle}deg) translateY(-${clockRadius}px) rotate(${-angle}deg) translateZ(15px)`;
+    clockFace.appendChild(numDiv);
+}
+
+// --- 動態時鐘邏輯 ---
+const days = ["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"];
+let lastHour = -1;
+
+function updateClock(){
+  const now = new Date();
+  const currentHour24 = now.getHours();
+  const currentHour12 = currentHour24 % 12 || 12;
+  const m = String(now.getMinutes()).padStart(2, "0");
+  const s = String(now.getSeconds()).padStart(2, "0");
+  const hDisplay = String(currentHour24).padStart(2, "0");
+  
+  document.getElementById("digital").textContent = `${hDisplay}:${m}:${s}`;
+  document.getElementById("date-num").textContent = `${now.getFullYear()} . ${String(now.getMonth()+1).padStart(2,"0")} . ${String(now.getDate()).padStart(2,"0")}`;
+  document.getElementById("date-day").textContent = days[now.getDay()];
+  
+  const ms = now.getMilliseconds();
+  const secDeg = (now.getSeconds() + ms/1000) * 6;
+  const minDeg = now.getMinutes() * 6 + now.getSeconds() * 0.1;
+  const hourDeg = (currentHour24 % 12) * 30 + now.getMinutes() * 0.5;
+  
+  document.getElementById("second").style.transform = `translateX(-50%) rotate(${secDeg}deg)`;
+  document.getElementById("minute").style.transform = `translateX(-50%) rotate(${minDeg}deg)`;
+  document.getElementById("hour").style.transform = `translateX(-50%) rotate(${hourDeg}deg)`;
+
+  if(currentHour12 !== lastHour) {
+      document.querySelectorAll('.clock-number').forEach(el => el.classList.remove('current-hour'));
+      const activeNum = document.querySelector(`.clock-number.hour-${currentHour12}`);
+      if(activeNum) activeNum.classList.add('current-hour');
+      lastHour = currentHour12;
+  }
+}
+setInterval(updateClock, 50);
+updateClock();
+
+// --- 台灣常見節日設定 ---
+const holidays = { "1-1": "元旦", "2-14": "西洋情人節", "2-28": "和平紀念日", "4-4": "兒童節", "4-5": "清明節", "5-1": "勞動節", "9-28": "教師節", "10-10": "國慶日", "10-31": "萬聖節", "12-25": "聖誕節" };
+
+// --- 互動月曆與 3D 翻頁面板 ---
+const yearSelect = document.getElementById("year-select");
+const monthSelect = document.getElementById("month-select");
+const calendarDays = document.getElementById("calendar-days");
+const calendarBoard = document.getElementById("calendar-board");
+
+for(let y=2000; y<=2100; y++){
+  const option = document.createElement("option"); option.value = y; option.textContent = `${y}年`; yearSelect.appendChild(option);
+}
+for(let m=1; m<=12; m++){
+  const option = document.createElement("option"); option.value = m; option.textContent = `${m}月`; monthSelect.appendChild(option);
+}
+
+const today = new Date();
+let selectedYear = today.getFullYear();
+let selectedMonth = today.getMonth() + 1;
+let selectedDay = today.getDate();
+yearSelect.value = selectedYear; monthSelect.value = selectedMonth;
+
+function renderCalendar(){
+  calendarDays.innerHTML = "";
+  const firstDay = new Date(selectedYear, selectedMonth - 1, 1).getDay();
+  const totalDays = new Date(selectedYear, selectedMonth, 0).getDate();
+  
+  for(let i=0; i<firstDay; i++){ calendarDays.appendChild(document.createElement("div")); }
+  
+  for(let d=1; d<=totalDays; d++){
+    const day = document.createElement("div");
+    day.className = "calendar-day"; day.textContent = d;
+    
+    const dateKey = `${selectedMonth}-${d}`;
+    if(holidays[dateKey]) { day.classList.add("holiday"); day.setAttribute("data-holiday", holidays[dateKey]); }
+    if(d === selectedDay) day.classList.add("active");
+    if(d === today.getDate() && selectedMonth === today.getMonth() + 1 && selectedYear === today.getFullYear()) { day.classList.add("today"); }
+    
+    // 日期點擊音效綁定
+    day.addEventListener("click", () => { 
+        SynthAudio.playClick();
+        selectedDay = d; renderCalendar(); 
+    });
+    // 日期 Hover 電流聲綁定
+    day.addEventListener("mouseenter", () => SynthAudio.playHover());
+    calendarDays.appendChild(day);
+  }
+}
+
+function triggerFlipAndRender() {
+    SynthAudio.playDateTransition(); // 觸發日期切換滴答與科幻轉場聲
+    calendarBoard.classList.remove("flip-animation");
+    void calendarBoard.offsetWidth;
+    calendarBoard.classList.add("flip-animation");
+    setTimeout(() => { renderCalendar(); }, 250); 
+}
+
+yearSelect.addEventListener("change", () => { selectedYear = parseInt(yearSelect.value); triggerFlipAndRender(); });
+monthSelect.addEventListener("change", () => { selectedMonth = parseInt(monthSelect.value); triggerFlipAndRender(); });
+renderCalendar();
+
+// --- 每日語錄資料庫 ---
+const quotes = [
+  "科技不是取代人類，而是延伸人類的可能。", "未來早已到來，只是尚未平均分配。", "在代碼與邏輯之間，誕生新的宇宙。", "時間是最強大的演算法。", "真正的未來，由現在創造。",
+  "時間不是流逝的河，而是正在編譯的矩陣。", "每一秒的刻度，都是高維度世界投射的陰影。", "當你在凝視時鐘，數據流也在重新架構你的現實。",
+  "肉體終將碳化，唯有數位意志在雲端永生。", "系統錯誤並非終點，而是意識覺醒的起點。", "完美的演算法，算不出人類在混亂中誕生的奇蹟。"
+];
+let index = 0;
+const quote = document.getElementById("quote");
+quote.textContent = `「${quotes[index]}」`;
+
+function changeQuote(){
+  quote.classList.remove("fade-in"); quote.classList.add("fade-out");
+  setTimeout(() => {
+    index = (index + 1) % quotes.length;
+    quote.textContent = `「${quotes[index]}」`;
+    SynthAudio.playHologram(); // 佳句切換時發出 Hologram 全息掃描音效
+    quote.classList.remove("fade-out"); quote.classList.add("fade-in");
+  }, 800);
+}
+setInterval(changeQuote, 8000);
+
+
+// --- 新增：Synthwave 音樂播放器核心邏輯 ---
+const musicTracks = [
+    "SYNTHWAVE_01.mp3",
+    "CYBER_DRIVE_02.mp3",
+    "RETRO_FUTURE_03.mp3"
+];
+let trackIndex = 0;
+const bgMusic = document.getElementById("bg-music");
+const playBtn = document.getElementById("p-play");
+const playStatus = document.getElementById("play-status");
+const trackDisplay = document.getElementById("track-display");
+const spectrum = document.getElementById("spectrum");
+
+function togglePlay() {
+    SynthAudio.playClick(); // UI Click 音效
+    if (bgMusic.paused) {
+        bgMusic.play().then(() => {
+            playBtn.textContent = "PAUSE";
+            playStatus.textContent = "// NOW PLAYING";
+            spectrum.classList.add("playing");
+        }).catch(err => {
+            // 處理瀏覽器 Autoplay 阻擋機制
+            SynthAudio.init();
+            alert("請先點擊上方『AUDIO DRIVER: READY』來解鎖瀏覽器音訊權限！");
+        });
+    } else {
+        bgMusic.pause();
+        playBtn.textContent = "PLAY";
+        playStatus.textContent = "// PAUSED";
+        spectrum.classList.remove("playing");
+    }
+}
+
+function changeTrack(direction) {
+    SynthAudio.playClick();
+    trackIndex = (trackIndex + direction + musicTracks.length) % musicTracks.length;
+    trackDisplay.textContent = musicTracks[trackIndex];
+    trackDisplay.setAttribute("data-text", musicTracks[trackIndex]);
+    
+    // 在真實環境中，此處可更換 bgMusic.src = "新音樂網址";
+    // 這裡做切換模擬，讓曲名更新並重新播放
+    if (!bgMusic.paused) {
+        bgMusic.currentTime = 0;
+        bgMusic.play();
+    }
+}
+
+// 綁定按鈕點擊與 Hover
+playBtn.addEventListener("click", togglePlay);
+document.getElementById("p-prev").addEventListener("click", () => changeTrack(-1));
+document.getElementById("p-next").addEventListener("click", () => changeTrack(1));
+
+document.querySelectorAll('.player-btn, select').forEach(btn => {
+    btn.addEventListener("mouseenter", () => SynthAudio.playHover()); // 按鈕 Hover 電流聲
+    btn.addEventListener("click", () => SynthAudio.playClick());       // 按鈕 Click 聲
+});
+</script>
+</body>
+</html>
